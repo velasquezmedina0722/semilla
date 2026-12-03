@@ -506,7 +506,7 @@ function htmlResumen(){
   const meds = (S.meds || []).filter(m => m.inicio <= H && (!m.fin || m.fin >= D));
   const filasM = meds.map(m => {
     const ini = m.inicio > D ? m.inicio : D, finR = [H, iso(hoy()), m.fin || '9999'].sort()[0];
-    const dias = Math.max(0, diff(parse(finR), parse(ini)) + 1), esperadas = dias * nDosis(m);
+    const dias = Math.max(0, diff(parse(finR), parse(ini)) + 1), esperadas = dias ? totalDosis(m, ini, finR) : 0;
     const hechas = RS.tomas.filter(t => t.medicamento_id === m.id && t.fecha >= ini && t.fecha <= finR).length;
     const pct = esperadas ? Math.round(Math.min(hechas, esperadas) / esperadas * 100) + '%' : '—';
     return `<tr><td><b>${esc(m.nombre)}</b>${m.dosis ? ' · ' + esc(m.dosis) : ''}<br><span style="color:var(--muted)">${esc(m.para)} · ${horas(m).length ? esc(horas(m).join(', ')) : '1 vez al día'}</span></td>
@@ -671,6 +671,11 @@ window.editGasto = id => hojaGasto(S.gastos.find(x => x.id === id));
 // ---------- medicinas ----------
 const horas = m => (m.horarios || '').split(',').map(s => s.trim()).filter(Boolean);
 const nDosis = m => Math.max(1, horas(m).length);
+// dosis que tocan un día: el primer y el último día pueden ser parciales (ej.: se empezó en la tarde)
+const dosisDia = (m, f) => Array.from({length:nDosis(m)}, (_, i) => i+1)
+  .filter(n => !(f === m.inicio && n < (m.primera_dosis || 1)) && !(m.fin && f === m.fin && m.ultima_dosis && n > m.ultima_dosis));
+const totalDosis = (m, a, b) => { let t = 0; for (let d = parse(a); iso(d) <= b; d = addD(d, 1)) t += dosisDia(m, iso(d)).length; return t; };
+const numToma = (m, f, n) => m.fin ? ` · toma ${totalDosis(m, m.inicio, f) - dosisDia(m, f).filter(x => x > n).length} de ${totalDosis(m, m.inicio, m.fin)}` : '';
 const tocaEl = (m, f) => m.activo && m.inicio <= f && (!m.fin || m.fin >= f);
 const tomada = (m, f, n) => (S.tomas || []).some(t => t.medicamento_id === m.id && t.fecha === f && t.dosis_n === n);
 
@@ -679,11 +684,11 @@ function filasDia(f){
   if (!L.length) return '<div class="empty">No hay medicamentos para este día.</div>';
   return L.map(m => {
     const hs = horas(m);
-    return Array.from({length:nDosis(m)}, (_, i) => {
+    return dosisDia(m, f).map(n => { const i = n-1;
       const ok = tomada(m, f, i+1);
       return `<div class="item" onclick="marcar(${m.id},'${f}',${i+1})" style="${ok ? 'background:var(--sage-soft);border-color:#c7dccb' : ''}">
         <span class="ico">${ok ? '✅' : '⬜'}</span><div class="txt"><b>${esc(m.nombre)}${m.dosis ? ' · '+esc(m.dosis) : ''}</b>
-        <small>${esc(m.para)}${hs[i] ? ' · '+esc(hs[i]) : nDosis(m) > 1 ? ' · dosis '+(i+1) : ''}${ok ? ' · tomada' : ''}</small></div></div>`;
+        <small>${esc(m.para)}${hs[i] ? ' · '+esc(hs[i]) : nDosis(m) > 1 ? ' · dosis '+(i+1) : ''}${numToma(m, f, n)}${ok ? ' · tomada' : ''}</small></div></div>`;
     }).join('');
   }).join('');
 }
@@ -714,8 +719,8 @@ function renderMeds(){
     <tr><td></td>${dias.map(d => `<td style="color:var(--muted);font-weight:700;padding:4px 2px">${fmt(d,{weekday:'narrow'})}<br>${parse(d).getDate()}</td>`).join('')}</tr>
     ${act.map(m => `<tr><td style="text-align:left;padding:6px 6px 6px 0;font-weight:600;max-width:110px">${esc(m.nombre)}</td>${dias.map(d => {
       if (!tocaEl(m, d)) return '<td style="color:#ccc">·</td>';
-      const k = Array.from({length:nDosis(m)}, (_, i) => tomada(m, d, i+1)).filter(Boolean).length;
-      return `<td style="font-size:17px">${k === nDosis(m) ? '✅' : k ? '🟡' : d === t ? '⬜' : '❌'}</td>`;
+      const dd = dosisDia(m, d), k = dd.filter(n => tomada(m, d, n)).length;
+      return `<td style="font-size:17px">${k === dd.length ? '✅' : k ? '🟡' : d === t ? '⬜' : '❌'}</td>`;
     }).join('')}</tr>`).join('')}</table>` : '<div class="empty" style="padding:8px">Cuando agreguen medicamentos, aquí verán qué días se tomaron.</div>';
   const it = m => `<div class="item" onclick="editMed(${m.id})"><span class="ico">💊</span><div class="txt"><b>${esc(m.nombre)}${m.dosis ? ' · '+esc(m.dosis) : ''}</b>
     <small>${esc(m.para)} · ${horas(m).length ? esc(horas(m).join(', ')) : '1 vez al día'} · desde ${fmt(m.inicio,{day:'numeric',month:'short'})}${m.fin ? ' hasta '+fmt(m.fin,{day:'numeric',month:'short'}) : ''}${m.activo ? '' : ' · suspendido'}${m.indicaciones ? '\n'+esc(m.indicaciones) : ''}</small></div></div>`;
