@@ -28,6 +28,7 @@ h2{font-size:18px;font-weight:800;margin:22px 0 10px}
 .hero .big{font-size:56px;font-weight:800;line-height:1}
 .hero .lbl{font-size:14px;opacity:.85;letter-spacing:1px;text-transform:uppercase}
 .hero .next{margin-top:14px;font-size:15px;opacity:.95}
+.hero .sub{margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.2);font-size:13.5px;opacity:.85}
 .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
 .stat{background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:12px 14px}
 .stat small{display:block;color:var(--muted);font-size:12.5px}
@@ -185,26 +186,25 @@ textarea{min-height:80px;resize:vertical}
 
     <!-- INICIO -->
     <section id="v-inicio">
-      <div class="verso" id="verso"></div>
       <div class="card hero" id="hero"></div>
-      <div class="stats" id="stats"></div>
-      <div class="item mt" id="hoyDiario" onclick="hojaDiario()"></div>
-      <div class="alerts" id="alerts"></div>
-      <div class="alert lav mt hidden" id="avisos"></div>
-      <div class="row mt">
-        <button class="btn rose" id="bRegla">🩸 Llegó la regla</button>
-      </div>
-      <div class="row mt">
-        <button class="btn sec" id="bFin">Terminó la regla</button>
-        <button class="btn sec" id="bEvento">+ Registrar</button>
-      </div>
+      <div class="stats hidden" id="stats"></div>
       <div id="hoyMedsBox" class="hidden">
         <h2>Medicinas de hoy</h2>
         <div class="list" id="hoyMeds"></div>
       </div>
-      <button class="btn sec mt" onclick="abrirResumen()">📋 Resumen para el doctor</button>
+      <div class="alerts" id="alerts"></div>
+      <div class="alert lav mt hidden" id="avisos"></div>
+      <h2>Hoy</h2>
+      <div class="item" id="hoyDiario" onclick="hojaDiario()"></div>
+      <div class="row mt">
+        <button class="btn sec" id="bRegla">🩸 Llegó la regla</button>
+        <button class="btn sec hidden" id="bFin">Terminó la regla</button>
+        <button class="btn" id="bEvento">+ Registrar</button>
+      </div>
       <h2>Próximo en el tratamiento</h2>
       <div class="list" id="proximos"></div>
+      <div class="verso mt" id="verso" style="margin-top:22px"></div>
+      <button class="ghost" style="display:block;margin:4px auto 0;font-size:15px" onclick="abrirResumen()">📋 Resumen para el doctor</button>
     </section>
 
     <!-- CALENDARIO -->
@@ -780,13 +780,12 @@ function renderInicio(){
     const falta = diff(k.prox, hoy());
     hero.innerHTML = `<div class="lbl">Día del ciclo</div><div class="big">${k.dia}</div>
       <div class="next">${falta > 0 ? `Próxima regla en <b>${falta} día${falta>1?'s':''}</b> · ${fmt(k.prox)}` : falta === 0 ? 'La regla se espera <b>hoy</b>' : `La regla viene <b>${-falta} día${falta<-1?'s':''} retrasada</b>`}</div>`;
-    stats.innerHTML = `
-      <div class="stat"><small>${k.lh ? 'Días fértiles (según prueba)' : 'Días fértiles (aprox.)'}</small><b>${fmt(k.fIni,{day:'numeric',month:'short'})} – ${fmt(k.fFin,{day:'numeric',month:'short'})}</b></div>
-      <div class="stat"><small>Ciclo promedio</small><b>${k.prom} días</b>${k.largos.length ? '' : '<small>valor inicial</small>'}</div>`;
-    al.innerHTML = alertas(k).map(a => `<div class="alert ${a[0]}"><span class="i">${a[1]}</span><div>${a[2]}</div></div>`).join('');
+    hero.innerHTML += `<div class="sub">Días fértiles${k.lh ? '' : ' (aprox.)'}: <b>${fmt(k.fIni,{day:'numeric',month:'short'})} – ${fmt(k.fFin,{day:'numeric',month:'short'})}</b> · ciclo promedio ${k.prom} días</div>`;
+    stats.innerHTML = '';
+    al.innerHTML = alertas(k).slice(0,2).map(a => `<div class="alert ${a[0]}"><span class="i">${a[1]}</span><div>${a[2]}</div></div>`).join('');
   }
   $('bFin').classList.toggle('hidden', !(k && k.enCurso));
-  const prox = S.eventos.filter(e => e.fecha >= iso(hoy())).sort((a,b) => a.fecha < b.fecha ? -1 : 1).slice(0,4);
+  const prox = S.eventos.filter(e => e.fecha >= iso(hoy())).sort((a,b) => a.fecha < b.fecha ? -1 : 1).slice(0,3);
   $('proximos').innerHTML = prox.length ? prox.map(itemEvento).join('') : '<div class="empty">No hay nada programado. Usen “+ Registrar” para anotar citas o procedimientos.</div>';
 }
 
