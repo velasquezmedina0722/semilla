@@ -1,5 +1,5 @@
 // Guarda la app para que abra rápido; los datos siempre vienen de Supabase.
-const CACHE = 'semilla-v2';
+const CACHE = 'semilla-v3';
 
 // Avisos que manda Supabase cada día
 self.addEventListener('push', e => {

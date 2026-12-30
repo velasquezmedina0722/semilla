@@ -201,6 +201,7 @@ textarea{min-height:80px;resize:vertical}
         <button class="btn sec hidden" id="bFin">Terminó la regla</button>
         <button class="btn" id="bEvento">+ Registrar</button>
       </div>
+      <button class="btn sec mt" id="bPrueba">🤞 Anotar prueba de embarazo</button>
       <h2>Próximo en el tratamiento</h2>
       <div class="list" id="proximos"></div>
       <div class="verso mt" id="verso" style="margin-top:22px"></div>
@@ -212,6 +213,7 @@ textarea{min-height:80px;resize:vertical}
       <div class="calhead">
         <button id="mPrev">‹</button><b id="mLbl"></b><button id="mNext">›</button>
       </div>
+      <div class="alert lav hidden" id="calAviso" style="margin-bottom:12px"></div>
       <div class="cal" id="cal"></div>
       <div class="legend">
         <span><i style="background:var(--rose)"></i>Regla</span>
@@ -221,6 +223,7 @@ textarea{min-height:80px;resize:vertical}
         <span><i style="background:var(--warm);border-radius:50%"></i>Evento</span>
         <span>❤️ Relaciones</span>
         <span>🧪 Ovulación positiva</span>
+        <span>🤞 Prueba de embarazo</span>
       </div>
       <p class="note">Toquen un día para ver o completar su registro. Los días fértiles son un cálculo según el promedio de sus ciclos; si registran una prueba de ovulación positiva, se ajustan a ese resultado. El médico puede confirmarlos con ecografía.</p>
       <h2>Historial de reglas</h2>
@@ -332,6 +335,7 @@ const $ = id => document.getElementById(id);
 function toast(t){ const e = document.createElement('div'); e.className='toast'; e.textContent=t; document.body.appendChild(e); setTimeout(()=>e.remove(), 2200); }
 
 // ---------- cálculo del ciclo ----------
+const resPrueba = e => (/^\s*(positiv|negativ)/i.exec(e.resultado || '') || ['',''])[1].toLowerCase().replace(/v$/, 'va');
 function calc(){
   const c = [...S.ciclos].sort((a,b) => a.inicio < b.inicio ? 1 : -1);
   if (!c.length) return null;
@@ -347,7 +351,10 @@ function calc(){
   // si hay una prueba de ovulación positiva en este ciclo, la ovulación es ~1 día después
   const lh = (S.diario || []).filter(d => (d.ovulacion || '').toLowerCase() === 'positiva' &&d.fecha >= c[0].inicio).map(d => d.fecha).sort()[0];
   const ovu = lh ? addD(parse(lh), 1) : addD(prox, -14);
-  return {c, prom, largos, ult, dia, prox, ovu, lh, fIni: addD(ovu,-5), fFin: addD(ovu,1), enCurso: !c[0].fin && dia <= 10};
+  // días de atraso: pasó la fecha prevista y no hay una regla nueva registrada
+  const atraso = Math.max(0, diff(hoy(), prox));
+  const prueba = S.eventos.filter(e => e.tipo === 'prueba' && e.fecha >= c[0].inicio && resPrueba(e)).sort((a,b) => a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : b.id - a.id)[0];
+  return {c, prom, largos, ult, dia, prox, ovu, lh, atraso, prueba, positiva: !!prueba && resPrueba(prueba) === 'positiva', fIni: addD(ovu,-5), fFin: addD(ovu,1), enCurso: !c[0].fin && dia <= 10};
 }
 
 // ---------- datos ----------
@@ -523,7 +530,7 @@ function htmlResumen(){
     ${k ? `<div class="kpis">
       <div><small>Ciclo promedio</small><b>${k.prom} días</b><small>${k.largos.length ? 'según ' + k.largos.length + ' ciclo' + (k.largos.length > 1 ? 's' : '') : 'valor inicial'}</small></div>
       <div><small>Día del ciclo hoy</small><b>${k.dia}</b><small>regla del ${corta(iso(k.ult))}</small></div>
-      <div><small>Próxima regla</small><b>${fmt(k.prox, {day:'numeric', month:'short'})}</b><small>${diff(k.prox, hoy()) < 0 ? 'retraso de ' + -diff(k.prox, hoy()) + ' días' : 'estimada'}</small></div>
+      <div><small>Próxima regla</small><b>${k.positiva ? '—' : k.atraso ? 'Por confirmar' : fmt(k.prox, {day:'numeric', month:'short'})}</b><small>${k.positiva ? 'prueba positiva' : k.atraso ? 'atraso estimado de ' + k.atraso + ' día' + (k.atraso > 1 ? 's' : '') : 'estimada'}</small></div>
     </div>` : ''}
 
     <h2>🩸 Ciclos menstruales</h2>
@@ -779,8 +786,10 @@ function renderInicio(){
   } else {
     const falta = diff(k.prox, hoy());
     hero.innerHTML = `<div class="lbl">Día del ciclo</div><div class="big">${k.dia}</div>
-      <div class="next">${falta > 0 ? `Próxima regla en <b>${falta} día${falta>1?'s':''}</b> · ${fmt(k.prox)}` : falta === 0 ? 'La regla se espera <b>hoy</b>' : `La regla viene <b>${-falta} día${falta<-1?'s':''} retrasada</b>`}</div>`;
-    hero.innerHTML += `<div class="sub">Días fértiles${k.lh ? '' : ' (aprox.)'}: <b>${fmt(k.fIni,{day:'numeric',month:'short'})} – ${fmt(k.fFin,{day:'numeric',month:'short'})}</b> · ciclo promedio ${k.prom} días</div>`;
+      <div class="next">${falta > 0 ? `Próxima regla en <b>${falta} día${falta>1?'s':''}</b> · ${fmt(k.prox)}` : falta === 0 ? 'La regla se espera <b>hoy</b>' : `<b>${k.atraso} día${k.atraso>1?'s':''} de atraso</b> (estimado) · regla sin registrar`}</div>`;
+    if (k.positiva) hero.innerHTML = `<div class="lbl">Prueba de embarazo</div><div class="big" style="font-size:40px">Positiva</div><div class="next">${fmt(k.prueba.fecha,{day:'numeric',month:'long'})} · día ${k.dia} del ciclo</div>`;
+    else if (k.atraso) hero.innerHTML += `<div class="sub">Próxima regla: <b>fecha por confirmar</b>${k.prueba ? ` · última prueba: <b>negativa</b>, ${fmt(k.prueba.fecha,{day:'numeric',month:'short'})}` : ''}</div>`;
+    else hero.innerHTML += `<div class="sub">Días fértiles${k.lh ? '' : ' (aprox.)'}: <b>${fmt(k.fIni,{day:'numeric',month:'short'})} – ${fmt(k.fFin,{day:'numeric',month:'short'})}</b> · ciclo promedio ${k.prom} días</div>`;
     stats.innerHTML = '';
     al.innerHTML = alertas(k).slice(0,2).map(a => `<div class="alert ${a[0]}"><span class="i">${a[1]}</span><div>${a[2]}</div></div>`).join('');
   }
@@ -794,11 +803,20 @@ function alertas(k){
   const falta = diff(k.prox, t);
   if (d === 1) A.push(['warm','📅','<b>Mañana es el día 2 de la regla.</b> Es el día indicado para la citología: confirmen la cita.']);
   if (d === 2) A.push(['warm','🔬','<b>Hoy es el día 2.</b> El cuello está más relajado: buen día para la citología.']);
-  if (falta >= 1 && falta <= 3) A.push(['rose','🩸',`La regla se espera en ${falta} día${falta>1?'s':''}. Recuerden: el día 2 es el de la citología.`]);
-  if (falta < 0) A.push(['lav','🤞',`La regla viene ${-falta} día${falta<-1?'s':''} retrasada. Si pasan más días, conviene una prueba de embarazo.`]);
+  if (!k.positiva && falta >= 1 && falta <= 3) A.push(['rose','🩸',`La regla se espera en ${falta} día${falta>1?'s':''}. Recuerden: el día 2 es el de la citología.`]);
+  if (k.positiva) A.push(['lav','🤞','<b>Prueba positiva.</b> Avísenle al médico hoy mismo para confirmar y dar seguimiento.']);
+  else if (k.atraso) A.push(['lav','🤞', k.prueba
+    ? `La prueba del ${fmt(k.prueba.fecha,{day:'numeric',month:'short'})} salió negativa y la regla no ha llegado. Una prueba temprana no descarta un embarazo: consulten al médico si conviene una prueba en sangre (beta-hCG).`
+    : 'La regla no ha llegado. Conviene hacer una prueba de embarazo y anotarla aquí.']);
+  if (k.positiva) return A.concat(alertaCita(t));
   const aFertil = diff(k.fIni, t);
   if (aFertil >= 1 && aFertil <= 5) A.push(['sage','👶🏽',`Los días fértiles empiezan en ${aFertil} día${aFertil>1?'s':''}. Momento de coordinar la dilatación o la inseminación con el médico.`]);
   if (t >= k.fIni && t <= k.fFin) A.push(['sage','💚', diff(k.ovu,t) === 0 ? '<b>Hoy es el día estimado de ovulación.</b>' : '<b>Están en los días fértiles</b> (estimado).']);
+  return A.concat(alertaCita(t));
+}
+
+function alertaCita(t){
+  const A = [];
   const cita = S.eventos.find(e => e.tipo === 'cita' && diff(parse(e.fecha), t) >= 0 && diff(parse(e.fecha), t) <= 7);
   const pend = S.preguntas.filter(p => !p.respondida).length;
   if (cita) A.push(['lav','🩺',`Cita ${diff(parse(cita.fecha),t) === 0 ? '<b>hoy</b>' : 'el <b>'+fmt(cita.fecha)+'</b>'}${pend ? ` · tienen <b>${pend} pregunta${pend>1?'s':''}</b> pendiente${pend>1?'s':''} para el médico` : ''}.`]);
@@ -817,11 +835,12 @@ function renderCal(){
   });
   if (k){
     // fértiles del ciclo actual y proyección de los próximos 3
-    for (let n = 0; n < 4; n++){
+    // con atraso o prueba positiva no se proyecta otro ciclo: falta registrar la regla
+    for (let n = 0; n < (k.atraso || k.positiva ? 1 : 4); n++){
       const p = addD(k.prox, k.prom*n), o = n === 0 ? k.ovu : addD(p, -14);
       for (let d = addD(o,-5); d <= addD(o,1); d = addD(d,1)) fert.add(iso(d));
       ovu.add(iso(o));
-      if (n === 0 && p <= hoy()) continue;
+      if (k.positiva || (n === 0 && p <= hoy())) continue;
       for (let i = 0; i < DURACION_DEFECTO; i++) prev.add(iso(addD(p,i)));
     }
   }
@@ -839,9 +858,13 @@ function renderCal(){
     if (s === tISO) cls += ' hoy';
     const dd = d.getMonth() === m.getMonth() ? diaDe(s) : null;
     const mk = dd ? (dd.relaciones ? '❤️' : '') + (dd.ovulacion === 'Positiva' ? '🧪' : '') : '';
-    h += `<div class="${cls}" data-f="${s}">${d.getDate()}${mk ? `<span class="mk">${mk}</span>` : ''}${ev.has(s) && d.getMonth() === m.getMonth() ? '<i class="dot"></i>' : ''}</div>`;
+    const pr = d.getMonth() === m.getMonth() && S.eventos.some(e => e.tipo === 'prueba' && e.fecha === s) ? '🤞' : '';
+    h += `<div class="${cls}" data-f="${s}">${d.getDate()}${mk + pr ? `<span class="mk">${mk}${pr}</span>` : ''}${ev.has(s) && d.getMonth() === m.getMonth() ? '<i class="dot"></i>' : ''}</div>`;
   }
   $('cal').innerHTML = h;
+  $('calAviso').classList.toggle('hidden', !(k && (k.atraso || k.positiva)));
+  if (k && k.positiva) $('calAviso').innerHTML = '<span class="i">🤞</span><div><b>Prueba de embarazo positiva.</b> No se calculan más reglas ni días fértiles.</div>';
+  else if (k && k.atraso) $('calAviso').innerHTML = `<span class="i">⏳</span><div><b>Día ${k.dia} · ${k.atraso} día${k.atraso>1?'s':''} de atraso.</b> Aún no se sabe cuándo vendrá la regla. Los próximos días fértiles se calculan cuando la registren.</div>`;
   const sorted = [...S.ciclos].sort((a,b) => a.inicio < b.inicio ? 1 : -1);
   $('historial').innerHTML = sorted.length ? sorted.map((c,i) => {
     const sig = sorted[i-1];
@@ -942,6 +965,27 @@ window.editCiclo = id => {
   $('eDel').onclick = () => confirm('¿Eliminar este registro de regla?') && guardar(sb.from('ciclos').delete().eq('id', id), 'Eliminado');
 };
 
+function hojaPrueba(){
+  const d = {tipo:'Orina', res:null};
+  const chips = (k, L) => `<div class="opts" data-k="${k}">${L.map(o => `<button type="button" class="chip ${d[k] === o ? 'on' : ''}">${o}</button>`).join('')}</div>`;
+  abrir(`<h3>🤞 Prueba de embarazo</h3>
+    <label>Fecha</label><input type="date" id="tFec" value="${iso(hoy())}" max="${iso(hoy())}">
+    <label>Tipo</label>${chips('tipo', ['Orina','Sangre (beta-hCG)'])}
+    <label>Resultado</label>${chips('res', ['Negativa','Positiva'])}
+    <label>Notas (opcional)</label><input id="tNot" placeholder="Marca, valor de la beta, hora…">
+    <button class="btn mt" id="tOk">Guardar</button>`);
+  document.querySelectorAll('#sheetBox .opts').forEach(g => g.onclick = e => {
+    const b = e.target.closest('.chip'); if (!b) return;
+    g.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b));
+    d[g.dataset.k] = b.textContent;
+  });
+  $('tOk').onclick = () => {
+    if (!d.res || !$('tFec').value) return toast('Falta la fecha o el resultado');
+    const nota = $('tNot').value.trim();
+    guardar(sb.from('eventos').insert({tipo:'prueba', fecha:$('tFec').value, detalle:d.tipo, resultado:d.res + (nota ? ' · ' + nota : '')}), 'Prueba registrada');
+  };
+}
+
 function hojaEvento(e){
   const n = !e; e = e || {fecha: iso(hoy()), tipo: 'cita'};
   abrir(`<h3>${n ? 'Registrar' : 'Editar'}</h3>
@@ -1008,6 +1052,7 @@ window.editPreg = id => {
 $('bRegla').onclick = hojaRegla;
 $('bFin').onclick = hojaFin;
 $('bEvento').onclick = () => hojaEvento();
+$('bPrueba').onclick = hojaPrueba;
 $('bEvento2').onclick = () => hojaEvento();
 $('bMed').onclick = () => hojaMed();
 $('bGasto').onclick = () => hojaGasto();
